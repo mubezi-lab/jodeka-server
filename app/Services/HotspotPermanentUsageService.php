@@ -15,8 +15,7 @@ class HotspotPermanentUsageService
 {
     public function __construct(
         private MikrotikClientFactory $clients,
-        private HotspotPermanentPaymentService $payments,
-        private HotspotPermanentReminderService $reminders
+        private HotspotPermanentPaymentService $payments
     ) {
     }
 
@@ -81,9 +80,6 @@ class HotspotPermanentUsageService
             $result['online']++;
             $result['charges_created'] += $chargeCreated ? 1 : 0;
 
-            if ($user->user_type === 'daily_customer') {
-                $this->reminders->queueArrearsWhenOnline($user);
-            }
         }
 
         return $result;

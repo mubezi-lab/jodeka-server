@@ -557,6 +557,11 @@ Route::middleware([
     )->name('hotspot-permanent-users.payments.store');
 
     Route::post(
+        '/hotspot-permanent-users/{hotspotPermanentUser}/debt-reminder',
+        [HotspotPermanentUserController::class, 'sendDebtReminder']
+    )->name('hotspot-permanent-users.debt-reminder.store');
+
+    Route::post(
         '/hotspot-permanent-users/sync',
         [HotspotPermanentUserController::class, 'sync']
     )->name('hotspot-permanent-users.sync');

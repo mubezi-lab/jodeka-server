@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\HotspotPermanentUser;
 use App\Models\NetworkRouter;
 use App\Services\HotspotPermanentPaymentService;
+use App\Services\HotspotPermanentReminderService;
 use App\Services\HotspotPermanentBindingService;
 use App\Services\HotspotPermanentUsageService;
 use App\Services\HotspotPhoneService;
@@ -251,6 +252,27 @@ class HotspotPermanentUserController extends Controller
         );
 
         return back()->with('success', 'Office payment recorded successfully.');
+    }
+
+    public function sendDebtReminder(
+        HotspotPermanentUser $hotspotPermanentUser,
+        HotspotPermanentReminderService $reminders
+    ): RedirectResponse {
+        abort_unless($hotspotPermanentUser->user_type === 'daily_customer', 422);
+
+        $queued = $reminders->queueManualDebtReminder($hotspotPermanentUser);
+
+        if (! $queued) {
+            return back()->with(
+                'error',
+                'SMS haikutumwa. Hakikisha mteja ana deni, ana namba ya simu, yuko active, na hajatumwa SMS nyingine leo.'
+            );
+        }
+
+        return back()->with(
+            'success',
+            'Debt SMS imewekwa kwenye foleni kwenda kwa ' . $hotspotPermanentUser->name . '.'
+        );
     }
 
     public function sync(HotspotPermanentUsageService $service): RedirectResponse

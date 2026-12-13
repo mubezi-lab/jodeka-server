@@ -10,6 +10,15 @@ use Throwable;
 
 class HotspotPermanentReminderService
 {
+    public function queueManualDebtReminder(HotspotPermanentUser $user): bool
+    {
+        if ($user->user_type !== 'daily_customer' || ! $user->enabled) {
+            return false;
+        }
+
+        return $this->queue($user, 'manual', false);
+    }
+
     public function queueEveningReminders(): int
     {
         $today = now('Africa/Dar_es_Salaam')->toDateString();
@@ -52,6 +61,7 @@ class HotspotPermanentReminderService
         }
 
         $today = now('Africa/Dar_es_Salaam')->toDateString();
+        $reminderDate = now('Africa/Dar_es_Salaam')->startOfDay();
         $charges = HotspotPermanentCharge::where('hotspot_permanent_user_id', $user->id)
             ->whereIn('status', ['unpaid', 'partial'])
             ->when($arrearsOnly, fn ($query) => $query->whereDate('charge_date', '<', $today))
@@ -73,7 +83,7 @@ class HotspotPermanentReminderService
         $reminder = HotspotPermanentReminder::firstOrCreate(
             [
                 'hotspot_permanent_user_id' => $user->id,
-                'reminder_date' => $today,
+                'reminder_date' => $reminderDate,
                 'reminder_type' => $type,
             ],
             [
