@@ -38,6 +38,13 @@ class HotspotPermanentUser extends Model
         return $this->hasMany(HotspotPermanentCharge::class);
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(HotspotPermanentPayment::class)
+            ->orderByDesc('paid_at')
+            ->orderByDesc('id');
+    }
+
     public function reminders(): HasMany
     {
         return $this->hasMany(HotspotPermanentReminder::class);

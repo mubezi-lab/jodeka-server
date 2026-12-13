@@ -28,6 +28,8 @@
     .pill{display:inline-flex;padding:5px 9px;border-radius:999px;font-size:11px;font-weight:800}.online{background:#dcfce7;color:#047857}.offline{background:#e2e8f0;color:#475569}.staff{background:#dbeafe;color:#1d4ed8}.customer{background:#fef3c7;color:#a16207}.disabled{background:#fee2e2;color:#b91c1c}
     .money{font-weight:800;color:#b45309}.muted{color:#64748b}.row-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.pay-form{display:flex;gap:6px}.pay-form input{width:90px}
     .device-change summary{list-style:none}.device-change summary::-webkit-details-marker{display:none}.device-form{width:300px;margin-top:8px;padding:12px;background:#fff;border:1px solid #cbd5e1;border-radius:10px}.device-form p{margin:0 0 9px;font-size:12px}.device-form .field{margin-bottom:8px}.device-form-actions{display:flex;gap:7px;justify-content:flex-end}
+    .payment-dialog{width:min(820px,calc(100% - 30px));max-height:85vh;padding:0;border:0;border-radius:14px;color:#0f2747;box-shadow:0 24px 70px rgba(15,39,71,.3)}.payment-dialog::backdrop{background:rgba(15,23,42,.62)}
+    .payment-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;padding:18px 20px;border-bottom:1px solid #e2e8f0}.payment-dialog-head h3{margin:0;font-size:20px}.payment-dialog-head p{margin:4px 0 0}.dialog-close{border:0;background:#e2e8f0;color:#334155;border-radius:999px;width:34px;height:34px;font-size:20px;cursor:pointer}.payment-dialog-body{padding:18px 20px;overflow:auto}.payment-summary{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:15px}.payment-summary span{padding:9px 12px;border-radius:8px;background:#eff6ff;font-weight:800}.payment-history-table{min-width:680px}.empty-history{text-align:center;padding:32px 15px;color:#64748b;background:#f8fafc;border-radius:10px}
     @media(max-width:1100px){.form-grid{grid-template-columns:repeat(2,minmax(150px,1fr))}}@media(max-width:650px){.form-grid{grid-template-columns:1fr}}
 </style>
 
@@ -91,6 +93,43 @@
                                 @if($user->user_type === 'daily_customer')
                                 <form class="pay-form" method="POST" action="{{ route('hotspot-permanent-users.payments.store', $user) }}">@csrf<input class="field" type="number" name="amount" min="1" value="500" required><button class="btn btn-green" type="submit">Pay</button></form>
                                 @endif
+                                <button class="btn btn-light" type="button" onclick="document.getElementById('payment-history-{{ $user->id }}').showModal()">Payment History</button>
+                                <dialog class="payment-dialog" id="payment-history-{{ $user->id }}">
+                                    <div class="payment-dialog-head">
+                                        <div>
+                                            <h3>Payment History — {{ $user->name }}</h3>
+                                            <p class="muted">{{ $user->phone ?: 'No phone number' }} · {{ $user->user_type === 'staff' ? 'Staff' : 'Daily Customer' }}</p>
+                                        </div>
+                                        <button class="dialog-close" type="button" aria-label="Close" onclick="this.closest('dialog').close()">&times;</button>
+                                    </div>
+                                    <div class="payment-dialog-body">
+                                        @if($user->payments->isNotEmpty())
+                                            <div class="payment-summary">
+                                                <span>{{ $user->payments->count() }} payment(s)</span>
+                                                <span>Total: TZS {{ number_format((float) $user->payments->sum('amount'), 0) }}</span>
+                                            </div>
+                                            <div class="table-wrap">
+                                                <table class="payment-history-table">
+                                                    <thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Reference</th><th>Allocated</th><th>Credit</th></tr></thead>
+                                                    <tbody>
+                                                    @foreach($user->payments as $payment)
+                                                        <tr>
+                                                            <td>{{ $payment->paid_at?->timezone('Africa/Dar_es_Salaam')->format('d/m/Y H:i') ?? '-' }}</td>
+                                                            <td><strong>TZS {{ number_format((float) $payment->amount, 0) }}</strong></td>
+                                                            <td>{{ strtoupper($payment->method) }}</td>
+                                                            <td>{{ $payment->reference ?: '-' }}</td>
+                                                            <td>TZS {{ number_format((float) $payment->allocated_amount, 0) }}</td>
+                                                            <td>TZS {{ number_format((float) $payment->credit_amount, 0) }}</td>
+                                                        </tr>
+                                                    @endforeach
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        @else
+                                            <div class="empty-history">No payment history for this user.</div>
+                                        @endif
+                                    </div>
+                                </dialog>
                                 <details class="device-change">
                                     <summary class="btn btn-dark">Change Device</summary>
                                     <form class="device-form" method="POST" action="{{ route('hotspot-permanent-users.device.update', $user) }}" onsubmit="return confirm('Badilisha device hii? MAC ya zamani itaondolewa MikroTik na MAC mpya itawezeshwa.')">

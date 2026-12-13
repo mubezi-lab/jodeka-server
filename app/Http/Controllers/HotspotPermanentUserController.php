@@ -22,6 +22,7 @@ class HotspotPermanentUserController extends Controller
         $today = now('Africa/Dar_es_Salaam')->toDateString();
         $users = HotspotPermanentUser::with('router')
             ->with(['usages' => fn ($query) => $query->whereDate('usage_date', $today)])
+            ->with('payments')
             ->withSum([
                 'charges as outstanding_balance' => fn ($query) => $query
                     ->whereIn('status', ['unpaid', 'partial'])
