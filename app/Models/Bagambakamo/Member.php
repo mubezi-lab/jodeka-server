@@ -3,8 +3,10 @@
 namespace App\Models\Bagambakamo;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 
 class Member extends Model
 {
@@ -23,20 +25,9 @@ class Member extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | Phone Normalization
+    | PHONE NORMALIZATION (EXISTING BEHAVIOUR)
     |--------------------------------------------------------------------------
-    |
-    | All Tanzanian phone numbers are stored in international format.
-    |
-    | Examples:
-    |
-    | 0760855157     -> 255760855157
-    | 760855157      -> 255760855157
-    | +255760855157  -> 255760855157
-    | 255760855157   -> 255760855157
-    |
     */
-
     public function setPhoneAttribute($value): void
     {
         if ($value === null || trim((string) $value) === '') {
@@ -45,73 +36,25 @@ class Member extends Model
             return;
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Remove formatting
-        |--------------------------------------------------------------------------
-        |
-        | Remove spaces, +, -, brackets and any other non-numeric characters.
-        |
-        */
+        $phone = preg_replace('/\D+/', '', (string) $value);
 
-        $phone = preg_replace(
-            '/\D+/',
-            '',
-            (string) $value
-        );
-
-        /*
-        |--------------------------------------------------------------------------
-        | Local Tanzania Format
-        |--------------------------------------------------------------------------
-        |
-        | 0760855157 -> 255760855157
-        | 0659840000 -> 255659840000
-        |
-        */
-
-        if (
-            strlen($phone) === 10
-            && str_starts_with($phone, '0')
-        ) {
+        if (strlen($phone) === 10 && str_starts_with($phone, '0')) {
             $phone = '255' . substr($phone, 1);
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Tanzania Number Without Leading Zero
-        |--------------------------------------------------------------------------
-        |
-        | 760855157 -> 255760855157
-        | 659840000 -> 255659840000
-        |
-        */
-
-        elseif (
+        } elseif (
             strlen($phone) === 9
-            && (
-                str_starts_with($phone, '7')
-                || str_starts_with($phone, '6')
-            )
+            && (str_starts_with($phone, '7') || str_starts_with($phone, '6'))
         ) {
             $phone = '255' . $phone;
         }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Save Normalized Number
-        |--------------------------------------------------------------------------
-        */
 
         $this->attributes['phone'] = $phone;
     }
 
     /*
     |--------------------------------------------------------------------------
-    | Relationships
+    | EXISTING RELATIONSHIPS
     |--------------------------------------------------------------------------
     */
-
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
@@ -139,10 +82,24 @@ class Member extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | Accessors / Existing Bagambakamo Business Logic
+    | EXISTING GROUP EVENT RELATIONSHIP (KEPT FOR COMPATIBILITY)
     |--------------------------------------------------------------------------
     */
+    public function groupEventDebts(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Event::class,
+            'bagambakamo_event_member_debts',
+            'member_id',
+            'event_id'
+        )->withPivot('amount')->withTimestamps();
+    }
 
+    /*
+    |--------------------------------------------------------------------------
+    | EXISTING PAYMENT AND MEMBERSHIP CALCULATIONS
+    |--------------------------------------------------------------------------
+    */
     public function getTotalPaidAttribute()
     {
         return $this->payments()->sum('amount');
@@ -151,9 +108,7 @@ class Member extends Model
     public function getExpectedAmountAttribute()
     {
         $entry = 180000;
-
         $months = now()->month;
-
         $monthly = $months * 10000;
 
         return $entry + $monthly;
@@ -161,22 +116,47 @@ class Member extends Model
 
     public function getTotalEventsAttribute()
     {
-        return Event::where(
-            'member_id',
-            '!=',
-            $this->id
-        )->sum('contribution_per_member');
+        $individualEventDebts = Event::query()
+            ->where('beneficiary_scope', 'individual')
+            ->where('member_id', '!=', $this->id)
+            ->sum('contribution_per_member');
+
+        $groupEventDebts = DB::table('bagambakamo_event_member_debts')
+            ->where('member_id', $this->id)
+            ->sum('amount');
+
+        return $individualEventDebts + $groupEventDebts;
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | SPECIAL CONTRIBUTIONS / SHARED EXPENDITURE DEBTS
+    |--------------------------------------------------------------------------
+    |
+    | Contributions record an amount owed by the member. A payment is recorded
+    | separately in bagambakamo_payments, so both pending and paid contribution
+    | records remain part of the original amount due; payments offset that due.
+    | Do not create a second Payment when assigning an obligation.
+    |
+    */
+    public function getSpecialContributionsAttribute()
+    {
+        return $this->contributions()->sum('amount');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | OUTSTANDING MEMBER BALANCE
+    |--------------------------------------------------------------------------
+    */
     public function getBalanceAmountAttribute()
     {
         $balance = (
-            $this->expected_amount +
-            $this->total_events
+            $this->expected_amount
+            + $this->total_events
+            + $this->special_contributions
         ) - $this->total_paid;
 
-        return $balance > 0
-            ? $balance
-            : 0;
+        return $balance > 0 ? $balance : 0;
     }
 }

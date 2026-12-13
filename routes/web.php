@@ -634,6 +634,17 @@ Route::middleware([
                 'store'
             ])->name('events.store');
 
+            /*
+            |--------------------------------------------------------------------------
+            | BAGAMBAKAMO SHARED EXPENDITURE
+            |--------------------------------------------------------------------------
+            */
+
+            Route::post('/shared-expenditures', [
+                \App\Http\Controllers\Bagambakamo\SharedExpenditureController::class,
+                'store'
+            ])->name('shared-expenditures.store');
+
 
             /*
             |--------------------------------------------------------------------------
